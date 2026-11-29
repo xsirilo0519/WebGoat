@@ -26,7 +26,7 @@ class JwtUITest extends PlaywrightTest {
   @Test
   void shouldDecodeJwt(Browser browser) {
     var page = Authentication.sylvester(browser);
-    var secretKey = "test";
+    var secretKey = System.getenv("JWT_TEST_SECRET_KEY") != null ? System.getenv("JWT_TEST_SECRET_KEY") : "test";
     var jwt =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
 
