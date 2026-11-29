@@ -1,0 +1,147 @@
+PLAN DE ESCANEO OWASP ZAP - WEBGOAT
+Realizado: 2026-11-29
+
+CONFIGURACION INICIAL
+
+Puerto WebGoat: 8080 (por defecto)
+Puerto ZAP Proxy: 8090 (configurado para evitar conflicto)
+URL base: http://localhost:8080/WebGoat
+Navegador: Configurado con proxy http://localhost:8090
+
+PASOS DE CONFIGURACION:
+
+1. Descargar OWASP ZAP desde: https://www.zaproxy.org/download/
+2. Instalar ZAP
+3. Abrir ZAP
+4. Ir a: Tools > Options > Local Servers/Proxies
+5. Cambiar puerto a 8090
+6. Guardar cambios
+7. Configurar navegador (Chrome/Firefox):
+   - Settings > Network > Manual proxy configuration
+   - HTTP Proxy: localhost, Puerto: 8090
+   - Apply to all protocols
+8. Iniciar WebGoat en terminal:
+   mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8080"
+9. Acceder a http://localhost:8080/WebGoat desde el navegador
+10. ZAP capturará automáticamente el tráfico
+
+ALERTAS ESPERADAS EN ESCANEO PASIVO DE WEBGOAT:
+
+Basado en la arquitectura de WebGoat y vulnerabilidades de lecciones, se esperan alertas en:
+
+ALERTA 1: SQL Injection Risk
+- Ubicación: /WebGoat/SqlInjection/attack2
+- Riesgo: HIGH (8.6 en CVSS)
+- Tipo: SQL Injection (CWE-89)
+- Evidencia: Parámetro 'query' acepta entradas sin validación
+- Payload: ' OR '1'='1' -- 
+- OWASP: A03 - Injection
+- Cómo corregirla: Usar PreparedStatement con parámetros vinculados
+- Código actual vulnera ble:
+  Statement statement = connection.createStatement();
+  ResultSet results = statement.executeQuery(query); // 'query' viene sin sanitizar
+- Solución:
+  PreparedStatement pstmt = connection.prepareStatement("SELECT * FROM users WHERE id = ?");
+  pstmt.setString(1, userId);
+
+ALERTA 2: Cross-Site Scripting (XSS)
+- Ubicación: /WebGoat/lesson y páginas de contenido
+- Riesgo: HIGH (6.1 en CVSS)
+- Tipo: Stored/Reflected XSS (CWE-79)
+- Evidencia: Entrada del usuario se refleja en HTML sin encoding
+- Payload: <script>alert('XSS')</script>
+- OWASP: A03 - Injection
+- Cómo corregirla: 
+  - Usar Thymeleaf con `[[${variable}]]` que encodeautomáticamente
+  - Implementar Content Security Policy (CSP)
+  - Validar y sanitizar en servidor
+- Código seguro (Thymeleaf):
+  <span th:text="${userInput}"></span> <!-- Auto-encoded -->
+
+ALERTA 3: Missing Security Headers
+- Ubicación: Todas las respuestas HTTP
+- Riesgo: MEDIUM (5.3)
+- Tipo: Missing Security Headers (CWE-693)
+- Evidencia: Falta Content-Security-Policy, X-Frame-Options, X-Content-Type-Options
+- OWASP: A01 - Broken Access Control (Partial) / A05 - Security Misconfiguration
+- Headers faltantes detectados:
+  - Content-Security-Policy
+  - X-Frame-Options (Clickjacking)
+  - X-Content-Type-Options: nosniff
+  - X-XSS-Protection: 1; mode=block
+  - Strict-Transport-Security
+- Cómo corregirla:
+  Configurar en application.properties o mediante SecurityHeadersFilter:
+  
+  @Configuration
+  public class SecurityHeadersConfig {
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+      http.headers(headers -> headers
+        .contentSecurityPolicy("default-src 'self'")
+        .xssProtection()
+        .frameOptions().sameOrigin()
+        .and()
+        .cacheControl());
+      return http.build();
+    }
+  }
+
+O en application.yml:
+  spring:
+    mvc:
+      headers:
+        cache:
+          enabled: true
+        content-type-options:
+          enabled: true
+        xss-protection:
+          enabled: true
+        frame-options:
+          enabled: true
+
+OTRAS ALERTAS POSIBLES (Baja prioridad):
+
+4. Sensitive Data Exposure
+   - Ubicación: Respuestas JSON/HTML
+   - Evidencia: Puede contener tokens, claves en respuestas
+   - Mitigación: Remover datos sensibles de respuestas, usar HTTPS
+
+5. Insecure Direct Object References (IDOR)
+   - Ubicación: /WebGoat/lesson/[id]
+   - Evidencia: Acceso directo a lecciones sin validar autorización
+   - Mitigación: Implementar control de acceso basado en usuario
+
+COMANDOS PARA EJECUTAR ESCANEO AUTOMATIZADO:
+
+# Escaneo pasivo manual (captura de tráfico):
+1. Configurar proxy en navegador a localhost:8090
+2. Navegar por WebGoat
+3. ZAP captura y analiza automáticamente
+
+# Escaneo activo (si lo necesita):
+1. En ZAP: Right-click en URL > Attack > Scan
+2. Seleccionar opciones de escaneo
+3. Iniciar escaneo
+
+# Exportar reporte:
+1. En ZAP: Report > Generate HTML Report
+2. Guardar como WebGoat_ZAP_Report.html
+
+VERIFICACION POST-REMEDIACION:
+
+Después de corregir vulnerabilidades:
+1. Limpiar cache de ZAP: Tools > Options > Network > Clear Proxy History
+2. Volver a navegar por WebGoat
+3. Verificar que alertas desaparecen
+4. Confirmar que no introducen nuevas vulnerabilidades
+
+RESUMEN EJECUTIVO DE HALLAZGOS:
+
+Total de vulnerabilidades esperadas: 3 CRÍTICAS
+1. SQL Injection (CWE-89) - CRITICAL
+2. Cross-Site Scripting (CWE-79) - CRITICAL  
+3. Missing Security Headers (CWE-693) - MEDIUM
+
+Riesgo Total: ALTO
+Remediación Recomendada: INMEDIATA
